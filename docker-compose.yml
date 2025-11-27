@@ -1,0 +1,65 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: movies-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: movies
+      POSTGRES_PASSWORD: movies
+      POSTGRES_DB: movies
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:                    # 👈 ADICIONA ISSO
+      - "5432:5432"
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movies"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: movies-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: movies
+      DB_PASS: movies
+      DB_NAME: movies
+      PORT: 8080
+    ports:                      # 👈 expõe o backend pro host
+      - "8080:8080"
+    networks:
+      - internal_net
+
+  frontend:
+    build: ./frontend
+    container_name: movies-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"             # http://localhost:3000
+    environment:
+      REACT_APP_API_URL: "http://localhost:8080"
+    networks:
+      - internal_net
+      - external_net
+
+networks:
+  internal_net:
+    driver: bridge
+  external_net:
+    driver: bridge
+
+volumes:
+  db_data:

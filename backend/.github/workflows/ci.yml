@@ -1,0 +1,65 @@
+name: CI - Projeto 3 Filmes
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    env:
+      # mesmas variáveis que o backend usa em db.js
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: movies
+      DB_PASS: movies
+      DB_NAME: movies
+      NODE_ENV: test
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # 1) Build + up de TODA a aplicação (frontend, backend, db)
+      - name: Build containers com Docker Compose
+        run: |
+          docker compose -f docker-compose.yml build
+
+      - name: Subir aplicação com Docker Compose
+        run: |
+          docker compose -f docker-compose.yml up -d
+
+      # 2) Espera o banco ficar pronto
+      - name: Esperar Postgres subir
+        run: |
+          echo "Aguardando Postgres subir..."
+          sleep 15
+          docker ps
+
+      # 3) Rodar testes do backend (unitários + integração)
+      - name: Instalar dependências do backend
+        working-directory: backend
+        run: npm install
+
+      - name: Rodar testes do backend (unit + integração)
+        working-directory: backend
+        run: npm test
+
+      # 4) (Opcional) Testar se o backend containerizado responde
+      - name: Testar rota de health do backend container
+        run: |
+          curl --fail http://localhost:8080/api/health
+
+      # 5) Sempre mostrar logs se algo der errado (ajuda no debug)
+      - name: Logs dos containers (debug)
+        if: always()
+        run: |
+          docker compose -f docker-compose.yml logs db backend frontend
